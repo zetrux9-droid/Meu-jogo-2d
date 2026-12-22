@@ -2,7 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Sakura Samurai</title>
 <meta name="claude:search" content="Jogo 2D de ação em pixel art com samurais no Japão feudal. Você escolhe uma relíquia (Dash ou Foco) e enfrenta ondas de monstros em fases de cerejeiras, metrópole de robôs, vulcão e gelo, com chefes no fim de cada uma. Tem mapa de caminhos, loja Sakura, caverna de cristais e um portal para uma masmorra de 12 rodadas. Parecido com um beat 'em up de plataforma retrô.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script>window.addEventListener('error',function(e){var d=document.getElementById('err');if(!d){d=document.createElement('pre');d.id='err';d.style.cssText='position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;margin:0;padding:8px;background:#5a0f1c;color:#fff;font:11px monospace;z-index:9999;white-space:pre-wrap';(document.body||document.documentElement).appendChild(d)}d.textContent+='ERRO: '+(e.message||'?')+' (linha '+e.lineno+')\n'})</script>
 <script>addEventListener('load',function(){try{var l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap';document.head.appendChild(l)}catch(e){}})</script>
 <style>
@@ -123,7 +123,32 @@ h2{margin:0;font-size:3.6cqw;color:#ffb3c8}
 #s7 .card2 canvas{width:5cqw;height:5cqw;image-rendering:pixelated}
 #s7 .card2:hover,#s7 .card2:focus-visible{filter:brightness(1.18)}
 #s7 .card2 p,#s7 .card2 small{color:#ffe0ea;margin:0;font-size:max(1.2cqw,6px)}
-</style></head><body>
+</style>
+<!-- ANTI-ZOOM (celular) -->
+<style>html{touch-action:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>
+<script>
+(function(){
+ const opt={passive:false,capture:true},block=e=>{if(e.cancelable)e.preventDefault()};
+ /* pinça no iPhone (o Safari ignora user-scalable=no) */
+ ['gesturestart','gesturechange','gestureend','dblclick'].forEach(ev=>document.addEventListener(ev,block,opt));
+ /* toque duplo: cancela o zoom sem perder o clique dos botões */
+ const ini=new Map();let ultimo=-1e9;
+ document.addEventListener('touchstart',e=>{for(const t of e.changedTouches)ini.set(t.identifier,[t.clientX,t.clientY])},{passive:true,capture:true});
+ document.addEventListener('touchcancel',e=>{for(const t of e.changedTouches)ini.delete(t.identifier)},{passive:true,capture:true});
+ document.addEventListener('touchend',e=>{
+  const t=e.changedTouches[0],a=ini.get(t.identifier),rapido=e.timeStamp-ultimo<500;
+  for(const c of e.changedTouches)ini.delete(c.identifier);
+  ultimo=e.timeStamp;
+  if(!e.cancelable)return;
+  const b=e.target.closest&&e.target.closest('button');
+  if(!b||b.closest('#ctl')){e.preventDefault();return}  /* jogo e controles usam pointer events */
+  if(!rapido)return;                                    /* toque normal: clique nativo */
+  e.preventDefault();
+  if(a&&Math.hypot(t.clientX-a[0],t.clientY-a[1])<10)b.click();
+ },opt);
+})();
+</script>
+</head><body>
 <noscript><div style="position:fixed;inset:0;z-index:99999;background:#150b1f;color:#fbe9f0;font:14px/1.6 monospace;padding:24px;text-align:center"><b>SAKURA SAMURAI</b><br><br>Este visualizador não executa JavaScript.<br>Abra este arquivo no NAVEGADOR (Chrome, Safari ou Firefox) para jogar.</div></noscript>
 <div id="wrap"><canvas id="c" width="640" height="360"></canvas><div id="ld" style="position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#150b1f;color:#ffb3c8;font-size:max(2cqw,9px)">CARREGANDO...</div>
 <div class="scr on" id="s0"><h1><span class="t1">SAKURA</span><span class="t2">SAMURAI</span></h1>
