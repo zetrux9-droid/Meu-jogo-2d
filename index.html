@@ -2,7 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Sakura Samurai</title>
 <meta name="claude:search" content="Jogo 2D de ação em pixel art com samurais no Japão feudal. Você escolhe uma relíquia (Dash ou Foco) e enfrenta ondas de monstros em fases de cerejeiras, metrópole de robôs, vulcão e gelo, com chefes no fim de cada uma. Tem mapa de caminhos, loja Sakura, caverna de cristais e um portal para uma masmorra de 12 rodadas. Parecido com um beat 'em up de plataforma retrô.">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <script>window.addEventListener('error',function(e){var d=document.getElementById('err');if(!d){d=document.createElement('pre');d.id='err';d.style.cssText='position:fixed;left:0;right:0;bottom:0;max-height:45%;overflow:auto;margin:0;padding:8px;background:#5a0f1c;color:#fff;font:11px monospace;z-index:9999;white-space:pre-wrap';(document.body||document.documentElement).appendChild(d)}d.textContent+='ERRO: '+(e.message||'?')+' (linha '+e.lineno+')\n'})</script>
 <script>addEventListener('load',function(){try{var l=document.createElement('link');l.rel='stylesheet';l.href='https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap';document.head.appendChild(l)}catch(e){}})</script>
 <style>
@@ -225,7 +225,17 @@ h2{margin:0;font-size:3.6cqw;color:#ffb3c8}
 .item.no{cursor:default;filter:grayscale(.9) brightness(.65)}.item.no em{background:#3a3048;border-color:#6a5a82}
 #s9 .aviso{min-height:1.8cqw;font-size:max(1.2cqw,6px);color:#ff9ab0;margin:0}
 #s7 .cards{gap:1.4cqw;flex-wrap:nowrap}#s7 .card2{width:21cqw!important;padding:1cqw!important}
-</style></head><body>
+</style><style>/* sem zoom */
+html,body,body *{touch-action:pan-x pan-y}
+#cv,#ctl,#ctl *,#bag,#pz,#sw,#map,#map *{touch-action:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}</style>
+<script>/* sem zoom: pinça, dois toques, Ctrl + rolagem e Ctrl +/- (o iPhone ignora o user-scalable) */
+(()=>{const nao=e=>{if(e.cancelable)e.preventDefault()},op={passive:false,capture:true};
+for(const t of['gesturestart','gesturechange','gestureend','dblclick'])document.addEventListener(t,nao,op);
+document.addEventListener('touchmove',e=>{if(e.touches.length>1||(e.scale&&e.scale!==1))nao(e)},op);
+addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey)nao(e)},op);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','-','=','0'].includes(e.key))nao(e)},op)})();</script>
+</head><body>
 <noscript><div style="position:fixed;inset:0;z-index:99999;background:#150b1f;color:#fbe9f0;font:14px/1.6 monospace;padding:24px;text-align:center"><b>SAKURA SAMURAI</b><br><br>Este visualizador não executa JavaScript.<br>Abra este arquivo no NAVEGADOR (Chrome, Safari ou Firefox) para jogar.</div></noscript>
 <div id="wrap"><canvas id="c" width="640" height="360"></canvas><div id="ld" style="position:absolute;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:#150b1f;color:#ffb3c8;font-size:max(2cqw,9px)">CARREGANDO...</div>
 <div class="scr on" id="s0"><h1><span class="t1">SAKURA</span><span class="t2">SAMURAI</span></h1>
