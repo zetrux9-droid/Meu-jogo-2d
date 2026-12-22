@@ -313,41 +313,93 @@ p=mkP();
 const sSc=()=>st==='title'?1.8:1;   // tamanho do samurai (maior na tela de início)
 const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));if(id==='s0'){if(DG&&!ADMIN){WAL.pn=Date.now()+DGCD;saveWal()}DG=null;PORT=false;SHOP=false;setLevel(0);syncSave()}};
 /* ===== SAVE (localStorage): salvo no início de cada rodada; apagado ao morrer, vencer ou clicar em JOGAR ===== */
-const SHK='sakuraSamuraiLoja';let WAL={c:0,v:0,hp:0,pow:0},SHOP=false;try{Object.assign(WAL,JSON.parse(localStorage.getItem(SHK)))}catch(e){}
+const SHK='sakuraSamuraiLoja';let WAL={c:0,v:0,hp:0,pow:0},SHOP=false;try{Object.assign(WAL,JSON.parse(localStorage.getItem(SHK)))}catch(e){}for(const k of['c','v','hp','pow'])if(!(Number.isFinite(WAL[k])&&WAL[k]>=0))WAL[k]=0;
 const savedCd=s=>s.uv===2?s.uc:Math.max(1,4.5-2*(4.5-s.uc));
 function applyUpg(sv){SAMURAI.hp=(sv&&sv.uh||100)+(WAL.hp&&!(sv&&sv.sh)?25:0);SAMURAI.dmg=(sv&&sv.ud||10)+(WAL.pow&&!(sv&&sv.sp)?5:0)}
 function saveWal(){try{localStorage.setItem(SHK,JSON.stringify(WAL))}catch(e){}}
 const SK='sakuraSamuraiSave';let lives=3,ckp={w:0,k:0,h:100};   // lives: vidas (3 no começo); ckp: estado do início da rodada atual (usado no save)
-function saveGame(){if(DG)return;try{localStorage.setItem(SK,JSON.stringify({r:rkey,w:ckp.w,k:ckp.k,h:ckp.h,l:lives,lv:lvl,uh:SAMURAI.hp,ud:SAMURAI.dmg,sp:WAL.pow,uc:rk.cd,uv:2,dn:done,pr:PAS,fi:FIRE,ic:ICEI,es:ESPADA,al:ALMAS,eq:EQ,sh:WAL.hp,p:pend?1:0}))}catch(e){}}
-function loadSave(){try{const s=JSON.parse(localStorage.getItem(SK));return s&&RELICS[s.r]&&(s.p||(s.w>=0&&s.w<LEVELS[s.lv||0].waves.length))?s:null}catch(e){return null}}
-function clearSave(){try{localStorage.removeItem(SK)}catch(e){}}
+/* ===== SALVAMENTO AUTOMÁTICO (localStorage) ===== */
+const SAVE_ID='sakura-samurai',SAVE_V=2,VIVO=['play','pause','reward','dying'];
+let carregando=false,tSave=0,tInd=0,tInd2=0;
+const num=(v,d)=>Number.isFinite(v)?v:d;
+function indicar(txt){let el=document.getElementById('svi');
+ if(!el){el=document.createElement('div');el.id='svi';el.setAttribute('aria-live','polite');el.style.cssText='position:absolute;left:50%;bottom:.8cqw;transform:translateX(-50%);z-index:50;pointer-events:none;font-size:max(1cqw,7px);color:#ffe0ea;text-shadow:1px 1px 0 #000;opacity:0;transition:opacity .3s;white-space:nowrap';document.getElementById('bag').parentElement.appendChild(el)}
+ el.textContent=txt;el.style.opacity=.75;clearTimeout(tInd2);tInd2=setTimeout(()=>el.style.opacity=0,txt==='Erro ao salvar.'?3500:1200)}
+function gravar(o){try{localStorage.setItem(SK,JSON.stringify(o));localStorage.setItem(SHK,JSON.stringify(WAL));
+  indicar('Salvando…');clearTimeout(tInd);tInd=setTimeout(()=>indicar('Progresso salvo!'),350);return true}catch(e){clearTimeout(tInd);indicar('Erro ao salvar.');return false}}
+function salvarJogo(){
+ if(carregando||st==='title'||!rkey||!rk)return false;
+ const vivo=VIVO.includes(st),morrendo=st==='dying',loc=DG?'dg':CAVE?'cave':SHOP?'shop':'field',fora=loc!=='field';
+ const o={id:SAVE_ID,v:SAVE_V,t:Date.now(),r:rkey,w:fora?0:ckp.w,k:ckp.k,h:ckp.h,l:lives,lv:fora?0:lvl,uh:SAMURAI.hp,ud:SAMURAI.dmg,sp:WAL.pow,uc:rk.cd,uv:2,dn:done,pr:PAS,fi:FIRE,ic:ICEI,es:ESPADA,al:ALMAS,eq:EQ,sh:WAL.hp,p:pend?1:0};
+ if(morrendo){   // fechar na hora da morte não pode anular a derrota
+  if(DG){if(!ADMIN)WAL.pn=Date.now()+DGCD;o.loc='shop'}else if(lives>0){o.l=lives-1;o.h=SAMURAI.hp}else{clearSave();WAL.c=0;saveWal();return true}}
+ else if(vivo){
+  Object.assign(o,{loc,safe:SAFE?1:0,kl:kills,x:p.x,f:p.f,cam,lhp:p.hp,cds:p.cds,souls:p.souls,soulT:p.soulT,pcd:p.pcd});
+  if(DG)o.dg={w:wave};
+  if(!SHOP&&!SAFE)o.snap={q:spawnQ.slice(),es:es.filter(e=>!e.ko).map(e=>({t:e.t,x:e.x,hp:e.hp})),ch:chest?chest.x:null}}
+ return gravar(o)}
+function salvarLogo(){clearTimeout(tSave);tSave=setTimeout(autoSalvar,400)}   // junta vários abates num salvamento só
+function autoSalvar(){if(VIVO.includes(st))salvarJogo()}
+function loadSave(){let raw=null;try{raw=localStorage.getItem(SK);if(!raw)return null;const s=JSON.parse(raw);
+  if(s&&(s.id==null||s.id===SAVE_ID)&&RELICS[s.r]&&LEVELS[s.lv||0]&&(s.p||(Number.isInteger(s.w)&&s.w>=0&&s.w<LEVELS[s.lv||0].waves.length)))return s}catch(e){}
+ if(raw)try{localStorage.setItem(SK+'_backup',raw)}catch(e){}   // save ilegível: guarda uma cópia antes que outro escreva por cima
+ return null}
+function clearSave(){clearTimeout(tSave);try{localStorage.removeItem(SK)}catch(e){}}
+/* restaura o que estava em andamento: inimigos, baú e o samurai */
+function carregarJogo(s=loadSave()){
+ if(!s)return false;carregando=true;
+ try{
+  if(!s.loc&&s.p)resumePending(s);
+  else if(s.loc==='field'&&s.p&&!s.safe)resumePending(s);
+  else{
+   start(s.r,s);
+   if(s.loc==='shop'||s.loc==='cave'){enterShop();if(s.loc==='cave')enterCave()}
+   else if(s.loc==='dg'&&s.dg&&DGW[s.dg.w]){startDungeon();wave=s.dg.w;DG.m=Math.pow(1.1,wave);DG.d=Math.pow(1.05,wave);dgTheme()}
+   else if(s.safe)start(s.r,null,true,s.lv||0);
+   pend=!!s.p;
+   if(s.snap&&Array.isArray(s.snap.q)&&Array.isArray(s.snap.es)){
+    es=[];spawnQ=s.snap.q.filter(t=>ENEMIES[t]);
+    for(const d of s.snap.es)if(ENEMIES[d.t]&&Number.isFinite(d.x)&&d.hp>0){spawn(d.t,d.x);const e=es[es.length-1];e.hp=Math.min(d.hp,e.mh)}
+    chest=Number.isFinite(s.snap.ch)?{x:s.snap.ch,t:2}:null}
+   if(s.loc){kills=num(s.kl,kills);p.x=cl(num(s.x,p.x),8,(s.loc==='cave'?DOORX+200:W-8));p.f=s.f<0?-1:1;cam=num(s.cam,cam);
+    p.hp=cl(num(s.lhp,p.hp),1,SAMURAI.hp);for(const k in s.cds||{})if(Number.isFinite(s.cds[k]))p.cds[k]=s.cds[k];
+    p.souls=cl(num(s.souls,0),0,2);p.soulT=num(s.soulT,0);p.pcd=num(s.pcd,0)}
+   ckp={w:num(s.w,0),k:num(s.k,0),h:num(s.h,SAMURAI.hp)}}
+  if(s.p)setLevel(s.loc==='field'?s.lv||0:lvl);
+  carregando=false;return true}
+ catch(e){console.error(e);st='title';show('s0');carregando=false;indicar('Erro ao carregar.');return false}}
+/* novo jogo: apaga tudo (só é chamada depois da confirmação) */
+function apagarProgresso(){clearSave();try{localStorage.removeItem(SK+'_backup')}catch(e){}
+ for(const k in WAL)delete WAL[k];Object.assign(WAL,{c:0,v:0,hp:0,pow:0,pv:2,pn:0});saveWal();done=[];pend=false;syncSave()}
 function syncSave(){const s=loadSave(),b=$('#bc');b.style.display=s?'':'none';if(s)b.textContent='SAVE · '+saveLbl(s)}
-function start(k,sv,keep,lv){isp=[];ifl=[];ibl=[];SHOP=false;CAVE=false;PORT=false;DG=null;rkey=k;rk=RELICS[k];chest=null;bolts=[];blasts=[];pblasts=[];lobs=[];pend=false;askT=null;showAsk(false);mapG=false;if(!keep){PAS=sv&&sv.pr||null;FIRE=sv&&sv.fi||null;ICEI=sv&&sv.ic||null;ESPADA=!!(sv&&(sv.es||sv.so));ALMAS=!!(sv&&(sv.al||sv.so));if(!sv){WAL.c=0;saveWal()}done=sv?(sv.dn?sv.dn.slice():(sv.lv?[0]:[])):[];applyUpg(sv);RELICS.dash.cd=4.5;RELICS.focus.cd=4.5;if(sv&&sv.uc)rk.cd=savedCd(sv)}setLevel(lv!=null?lv:(sv&&sv.lv)||0);SAFE=!!(keep&&lv!=null&&done.includes(lv));if(!keep)loadEq(sv);else fixEq();p=mkP();es=[];ps=[];gh=[];tx=[];lives=keep?lives:(sv?(sv.l==null?3:sv.l):3);kills=sv?sv.k:0;wave=sv?sv.w-1:-1;cam=0;banner=null;stop=0;shake=0;flash=0;st='play';show(null);if(SAFE){wave=0;spawnQ=[];banner={t:2.4,a:'ZONA SEGURA',b:'NENHUMA AMEAÇA AQUI'}}else nextWave();if(sv){p.hp=sv.h;ckp.h=sv.h;saveGame()}}
+function start(k,sv,keep,lv){isp=[];ifl=[];ibl=[];SHOP=false;CAVE=false;PORT=false;DG=null;rkey=k;rk=RELICS[k];chest=null;bolts=[];blasts=[];pblasts=[];lobs=[];pend=false;askT=null;showAsk(false);mapG=false;if(!keep){PAS=sv&&sv.pr||null;FIRE=sv&&sv.fi||null;ICEI=sv&&sv.ic||null;ESPADA=!!(sv&&(sv.es||sv.so));ALMAS=!!(sv&&(sv.al||sv.so));if(!sv){WAL.c=0;saveWal()}done=sv?(sv.dn?sv.dn.slice():(sv.lv?[0]:[])):[];applyUpg(sv);RELICS.dash.cd=4.5;RELICS.focus.cd=4.5;if(sv&&sv.uc)rk.cd=savedCd(sv)}setLevel(lv!=null?lv:(sv&&sv.lv)||0);SAFE=!!(keep&&lv!=null&&done.includes(lv));if(!keep)loadEq(sv);else fixEq();p=mkP();es=[];ps=[];gh=[];tx=[];lives=keep?lives:(sv?(sv.l==null?3:sv.l):3);kills=sv?sv.k:0;wave=sv?sv.w-1:-1;cam=0;banner=null;stop=0;shake=0;flash=0;st='play';show(null);if(SAFE){wave=0;spawnQ=[];banner={t:2.4,a:'ZONA SEGURA',b:'NENHUMA AMEAÇA AQUI'};salvarJogo()}else nextWave();if(sv){p.hp=sv.h;ckp.h=sv.h;salvarJogo()}}
 function nextWave(){wave++;if(DG){if(wave>=DG.waves.length)return dgEnd(true);dgTheme()}if(wave>=LEVEL.waves.length)return fin(true);
  spawnQ=[];for(const[k,n]of Object.entries(LEVEL.waves[wave]))for(let i=0;i<n;i++)spawnQ.push(k);
  spawnQ.sort(()=>Math.random()-.5);spawnT=1.6;clr=1.6;if(wave)p.hp=Math.min(SAMURAI.hp,p.hp+25);
- banner={t:2.4,a:ENEMIES[spawnQ[0]].boss?'CHEFÃO!':'RODADA '+(wave+1),b:Object.entries(LEVEL.waves[wave]).map(([k,n])=>n+' '+ENEMIES[k].name).join(' + ')};if(DG){DG.m=Math.pow(1.1,wave);DG.d=Math.pow(1.05,wave);banner.a='MASMORRA '+(wave+1)+'/'+DG.waves.length;banner.b=Object.values(DG.waves[wave]).reduce((a,x)=>a+x,0)+' INIMIGOS · FORÇA +'+Math.round((DG.m-1)*100)+'%'}ckp={w:wave,k:kills,h:Math.round(p.hp)};saveGame()}
+ banner={t:2.4,a:ENEMIES[spawnQ[0]].boss?'CHEFÃO!':'RODADA '+(wave+1),b:Object.entries(LEVEL.waves[wave]).map(([k,n])=>n+' '+ENEMIES[k].name).join(' + ')};if(DG){DG.m=Math.pow(1.1,wave);DG.d=Math.pow(1.05,wave);banner.a='MASMORRA '+(wave+1)+'/'+DG.waves.length;banner.b=Object.values(DG.waves[wave]).reduce((a,x)=>a+x,0)+' INIMIGOS · FORÇA +'+Math.round((DG.m-1)*100)+'%'}ckp={w:wave,k:kills,h:Math.round(p.hp)};salvarJogo()}
 function fin(w){if(DG)return dgEnd(w);st='end';let more=false;const jr=w&&MAPN.some(n=>n.lv!=null&&!n.soon&&n.lv!==lvl&&!done.includes(n.lv)&&(n.from==null||done.includes(MAPN[n.from].lv)||MAPN[n.from].lv===lvl));
  if(w&&!done.includes(lvl)){done.push(lvl);lives=Math.min(5,lives+1)}   // vencer um mundo dá +1 vida (máximo 5)
- if(w&&!jr){pend=true;saveGame();st='play';SAFE=true;es=[];spawnQ=[];bolts=[];blasts=[];pblasts=[];isp=[];ifl=[];ibl=[];chest=null;askT=null;showAsk(false);wave=0;show(null);banner={t:2.4,a:'VOCÊ ZEROU!',b:'O JOGO CONTINUA: ABRA O MAPA E EXPLORE'};return}   // zerou: segue jogando, sem tela de vitória
- if(w){pend=true;saveGame()}else{if(lives>0){lives--;more=true;ckp.h=SAMURAI.hp;saveGame()}else{clearSave();WAL.c=0;saveWal()}}   // perde 1 vida; se já estava com 0 vidas, acaba o jogo   // derrota: perde 1 vida; sem vidas, o save é apagado
+ if(w&&!jr){pend=true;salvarJogo();st='play';SAFE=true;es=[];spawnQ=[];bolts=[];blasts=[];pblasts=[];isp=[];ifl=[];ibl=[];chest=null;askT=null;showAsk(false);wave=0;show(null);banner={t:2.4,a:'VOCÊ ZEROU!',b:'O JOGO CONTINUA: ABRA O MAPA E EXPLORE'};return}   // zerou: segue jogando, sem tela de vitória
+ if(w){pend=true;salvarJogo()}else{if(lives>0){lives--;more=true;ckp.h=SAMURAI.hp;salvarJogo()}else{clearSave();WAL.c=0;saveWal()}}   // perde 1 vida; se já estava com 0 vidas, acaba o jogo   // derrota: perde 1 vida; sem vidas, o save é apagado
  $('#et').textContent=w?'VITÓRIA!':more?'DERROTA':'FIM DE JOGO';$('#et').style.fontSize=!w&&!more?'4.6cqw':'';
  $('#ep').innerHTML=w?'<b>'+(jr?'FASE CONCLUÍDA':'JORNADA CONCLUÍDA')+'</b>ABATES '+kills+'/'+TOTAL+'<br>VIDAS: '+lives+'/5':more?'<b>OS '+(lvl==1?'ROBÔS':lvl==2?'MAGMAS':'RATOS')+' VENCERAM</b>VIDAS RESTANTES: '+lives:'<b>VOCÊ FICOU SEM VIDAS</b>O SAVE FOI APAGADO';
  $('#b2').textContent=more?'TENTAR DE NOVO':'JOGAR DE NOVO';$('#b3').style.display=more||jr?'none':'';$('#b2').style.display=jr?'none':'';$('#b7').style.display=jr?'':'none';
  $('#s2').classList.toggle('win',w);$('#s2').classList.toggle('lose',!w);show('s2')}
 $('#b0').onclick=()=>{if(loadSave()){st='title';saveMenu('menu');sfx(300,.08)}else{st='select';show('s1');sfx(500,.1)}
- if(matchMedia('(pointer:coarse)').matches){try{const r=document.documentElement.requestFullscreen?.();Promise.resolve(r).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})}catch(e){}}};   // no celular: tenta tela cheia e travar na horizontal
+ telaCheia()};
+function telaCheia(){if(matchMedia('(pointer:coarse)').matches&&!document.fullscreenElement){try{const r=document.documentElement.requestFullscreen?.();Promise.resolve(r).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{})}catch(e){}}}   // no celular: tenta tela cheia e travar na horizontal
 $('#b2').onclick=()=>{const s=loadSave();s?start(s.r,s):start(rkey)};$('#b3').onclick=()=>{st='select';show('s1')};$('#b4').onclick=()=>{st='title';show('s0')};
 /* pausa: congela a partida; continuar ou voltar ao lobby */
 function pauseToggle(){if(st==='play'){st='pause';for(const k in K)K[k]=false;padEnd();show('s3')}else if(st==='pause'){st='play';show(null)}}
 $('#pz').onclick=pauseToggle;/* menu do save (só existe 1 save): CONTINUAR ou DELETAR (com confirmação). Para começar um novo jogo, é preciso deletar o save. */
 let sMode='menu';
 function saveMenu(mode){sMode=mode;const sv=loadSave();if(!sv)return show('s0');const r=saveLbl(sv);
- $('#s4 h1 span').textContent=mode==='menu'?'JOGO SALVO':'APAGAR O SAVE?';
- $('#cs').innerHTML=mode==='menu'?r+' · VIDAS '+(sv.l==null?3:sv.l)+'/3'+(sv.p?'':'<br>ABATES '+sv.k)+'<br>CONTINUE OU DELETE PARA COMEÇAR UM NOVO JOGO.':'ESSA AÇÃO NÃO PODE SER DESFEITA.<br>O PROGRESSO ('+r+') SERÁ PERDIDO.';
- $('#bn').textContent=mode==='menu'?'CONTINUAR':'NÃO, VOLTAR';$('#bs').textContent=mode==='menu'?'DELETAR SAVE':'SIM, APAGAR';$('#bv').style.display=mode==='menu'?'':'none';show('s4')}
-$('#bn').onclick=()=>{if(sMode==='menu'){const s=loadSave();if(s){sfx(500,.1);if(s.p)resumePending(s);else start(s.r,s)}}else saveMenu('menu')};
-$('#bs').onclick=()=>{if(sMode==='menu')saveMenu('confirm');else{clearSave();show('s0')}};
+ $('#s4 h1 span').textContent=mode==='menu'?'JOGO SALVO':'NOVO JOGO?';
+ $('#cs').innerHTML=mode==='menu'?r+' · VIDAS '+(sv.l==null?3:sv.l)+'/3'+(sv.p?'':'<br>ABATES '+(sv.kl??sv.k))+'<br>CONTINUE OU COMECE UM NOVO JOGO.':'ESSA AÇÃO NÃO PODE SER DESFEITA.<br>O PROGRESSO ('+r+') SERÁ PERDIDO.';
+ $('#bn').textContent=mode==='menu'?'CONTINUAR':'NÃO, VOLTAR';$('#bs').textContent=mode==='menu'?'NOVO JOGO':'SIM, APAGAR';$('#bv').style.display=mode==='menu'?'':'none';show('s4')}
+$('#bn').onclick=()=>{if(sMode==='menu'){const s=loadSave();if(s){sfx(500,.1);carregarJogo(s)}}else saveMenu('menu')};
+let tConf=0;
+$('#bs').onclick=()=>{if(sMode==='menu'){saveMenu('confirm');tConf=performance.now()}else if(performance.now()-tConf>700){apagarProgresso();st='select';show('s1')}};   // o intervalo evita confirmar com toque duplo
 $('#bv').onclick=()=>show('s0');$('#bc').onclick=()=>saveMenu('menu');
 /* ===== BAÚ DO CHEFÃO: cai quando o chefão morre; ao tocar nele, escolha 1 entre 2 melhorias ===== */
 let chest=null;
@@ -369,7 +421,7 @@ function pickUpg(u){let msg;
  else if(u==='dsword'){ESPADA=true;equipNew('dsword');msg=EQ.includes('dsword')?'ESPADA DA ESCURIDÃO':'ESPADA NA MOCHILA'}
  else if(u==='souls'){ALMAS=true;msg='RELÍQUIA DAS ALMAS'}
  else{PAS=u;msg=u==='reflect'?'RELIQUIA DO ESPELHO':'RELIQUIA DA RAJADA'}
- chest=null;clr=2.8;st='play';show(null);banner={t:2.4,a:(u==='hp'||u==='cd')?'MELHORIA!':'RELIQUIA!',b:msg};ring(p.x,p.y-16,'#ffd34d');burst(p.x,p.y-16,24,'#ffd34d',110);sfx(800,.25,'triangle',.07)}
+ chest=null;clr=2.8;st='play';show(null);banner={t:2.4,a:(u==='hp'||u==='cd')?'MELHORIA!':'RELIQUIA!',b:msg};ring(p.x,p.y-16,'#ffd34d');burst(p.x,p.y-16,24,'#ffd34d',110);sfx(800,.25,'triangle',.07);salvarJogo()}
 document.querySelectorAll('.card2[data-u]').forEach(b=>b.onclick=()=>pickUpg(b.dataset.u));
 $('#adm').onclick=()=>{ADMIN=!ADMIN;$('#adm').textContent='ADMIN: '+(ADMIN?'LIGADO':'DESLIGADO');$('#adm').classList.toggle('on',ADMIN);sfx(ADMIN?700:300,.12,'square',.05)};
 $('#asp').onclick=adminSkip;
@@ -378,7 +430,7 @@ $('#sw').onclick=()=>{st='pause';for(const k in K)K[k]=false;padEnd();buildMap(t
 $('#ay').onclick=()=>{showAsk(false);st='pause';for(const k in K)K[k]=false;padEnd();buildMap(true);show('s6')};
 $('#an').onclick=()=>{showAsk(false);askT=Math.min(askT,.5)};
 $('#mb').onclick=()=>{st='play';show(null);if(askT!=null)askT=Math.min(askT,.3)};
-$('#b7').onclick=()=>{st='select';sfx(500,.1);buildMap(false);show('s6')};$('#b5').onclick=pauseToggle;$('#b6').onclick=()=>{st='title';show('s0')};
+$('#b7').onclick=()=>{st='select';sfx(500,.1);buildMap(false);show('s6')};$('#b5').onclick=()=>{pauseToggle();telaCheia()};$('#b6').onclick=()=>{const dg=!!DG;autoSalvar();st='title';show('s0');if(dg){const o=loadSave();if(o){o.loc='shop';delete o.dg;delete o.snap;gravar(o);syncSave()}}};
 
 /* ===== ENTRADA ===== */
 const K={};
@@ -925,7 +977,7 @@ function sceneFrontLayers(){drawRays(2,.2);drawDust();drawPetals(2,2);drawWindSt
 const PKM=[['#b8b8cc','#7a7a96','#4a4a62'],['#d0d0e0','#9494ac','#62627a'],['#8a8aa2','#5c5c76','#3a3a50'],['#ffe08a','#ff9a3a','#d9561a']];
 function setPetals(t){if(PT===t)return;PT=t;initPetals(t==='metro'?PKM:t==='volc'?PKV:t==='ice'?PKI:t==='dark'?PKD:PK)}
 function setLevel(n){lvl=n;LEVEL.waves=LEVELS[n].waves;TOTAL=LEVEL.waves.reduce((a,w)=>a+Object.values(w).reduce((x,y)=>x+y,0),0);THEME=n==1?'metro':n==2?'volc':n==3?'ice':n==4?'dark':'sakura';if(n==1)buildMetro();if(n==2)buildVolc();if(n==3)buildIce();setPetals(THEME)}
-function saveLbl(s){return s.p?'FASE 1 CONCLUÍDA':'RODADA '+(s.w+1)+'/'+LEVELS[s.lv||0].waves.length}
+function saveLbl(s){if(s.loc==='shop'||s.loc==='cave')return'LOJA SAKURA';if(s.loc==='dg'&&s.dg)return'MASMORRA '+(s.dg.w+1)+'/12';return s.p?'FASE 1 CONCLUÍDA':'RODADA '+(s.w+1)+'/'+LEVELS[s.lv||0].waves.length}
 function resumePending(s){rkey=s.r;rk=RELICS[s.r];applyUpg(s);RELICS.dash.cd=4.5;RELICS.focus.cd=4.5;rk.cd=s.uc?savedCd(s):4.5;lives=s.l==null?3:s.l;done=s.dn?s.dn.slice():[0];PAS=s.pr||null;FIRE=s.fi||null;ICEI=s.ic||null;ESPADA=!!(s.es||s.so);ALMAS=!!(s.al||s.so);loadEq(s);pend=true;st='select';buildMap(false);show('s6')}
 let bolts=[],blasts=[],pblasts=[],lobs=[];
 function fireBolt(e){bolts.push({x:e.x+e.f*14,y:GY-14,vx:e.f*250,l:3,src:e});sfx(700,.15,'sawtooth',.05)}
@@ -983,7 +1035,8 @@ function drawBotRig(e){const sh=e.t==='shooter',P=sh?SHC:BTC,w=e.state==='wind',
  G.restore()}
 function ebar(e,top){if(e.ko||e.hp>=e.mh)return;const bx=Math.round(e.x*S-CAMX-13),by=Math.round((e.y-e.jy)*S-top);R(bx-1,by-1,28,6,'#0b050f');R(bx,by,26,4,'#3a1a2a');R(bx,by,Math.round(26*e.hp/e.mh),4,'#e0394d');R(bx,by,Math.round(26*e.hp/e.mh),1,'#ff9fb0')}
 function drawBot(e){drawBotRig(e);const k=e.ko?1-e.kt/.5:0;blitSprite(BTB,e.x*S-CAMX,(e.y-e.jy)*S,e.f,{alpha:e.ko?Math.max(0,e.kt*2):Math.min(1,e.age*5),flash:e.fl>0?1:0,rot:e.ko?-e.f*k*1.5:0,sy:e.ko?1-k*.25:1});ebar(e,62)}
-function drawBolts(){for(const b of bolts){if(b.dm){b.ice?drawArrow(b):drawFireball(b);continue}const x=b.x*S-CAMX,y=b.y*S,sg=Math.sign(b.vx);X.globalCompositeOperation='lighter';
+function drawDarkArrow(b){const x=Math.round(b.x*S-CAMX),y=Math.round(b.y*S),sg=Math.sign(b.vx);for(let i=1;i<10;i++){X.globalAlpha=.6*(1-i/10);R(x-sg*(i*7+8)-3,y-1,7,3,'#8a3ae0')}X.globalAlpha=1;glow(x,y,14,8,'#b070ff',.4);R(Math.min(x-sg*14,x+sg*10),y-1,24,2,'#e8d0ff');for(let k=0;k<5;k++)R(x+sg*(10+k)-(sg<0?1:0),y-3+(k*.6|0),1,6-(k*1.2|0),'#fff')}
+function drawBolts(){for(const b of bolts){if(b.dm){b.dk?drawDarkArrow(b):b.ice?drawArrow(b):drawFireball(b);continue}const x=b.x*S-CAMX,y=b.y*S,sg=Math.sign(b.vx);X.globalCompositeOperation='lighter';
  for(let i=0;i<8;i++){X.globalAlpha=.55*(1-i/8);R(x-sg*(i*5+4)-3,y-4,6,8,'#ff4fd8')}
  X.globalAlpha=.4;disc(X,Math.round(x),Math.round(y),12,9,'#ff4fd8');X.globalAlpha=1;R(x-6,y-3,12,6,'#ffd0f4');R(x-3,y-2,6,4,'#fff');X.globalCompositeOperation='source-over'}}
 function drawBlasts(){for(const b of blasts){const r=b.t*300,u=b.t/.65;X.globalCompositeOperation='lighter';
@@ -1248,7 +1301,7 @@ function buildMap(fromGame){mapG=fromGame;const M=$('#map');let h='<svg viewBox=
 /* ===== LOJA SAKURA ===== */
 const PRICE={hp:30,pow:50,r2:40},STALL=190;
 function enterShop(){chest=null;bolts=[];blasts=[];pblasts=[];lobs=[];es=[];ps=[];gh=[];tx=[];spawnQ=[];askT=null;showAsk(false);setLevel(0);SHOP=SAFE=true;CAVE=false;PORT=false;DG=null;p=mkP();wave=0;cam=0;
- fixEq();st='play';show(null);banner={t:2.4,a:'LOJA SAKURA',b:'TOQUE NA BARRACA'};WAL.v=1;saveWal()}
+ fixEq();st='play';show(null);banner={t:2.4,a:'LOJA SAKURA',b:'TOQUE NA BARRACA'};WAL.v=1;saveWal();salvarJogo()}
 /* ===== RELÍQUIAS DAS SOMBRAS: Espada da Escuridão (uso) e Relíquia das Almas (passiva) ===== */
 let ESPADA=false,ALMAS=false;   // o baú do Soberano dá só uma das duas
 const DUR=3;        // duração da espada ativa e de cada alma, em segundos
@@ -1315,7 +1368,7 @@ function fillBag(){const sl=$('#slots'),bo=$('#bolsa');sl.innerHTML='';bo.innerH
   else d.innerHTML='<i></i><span><b>VAZIO</b>'+key+'</span>';sl.appendChild(d)}
  for(const id of['dash','focus','iheart','dsword']){const has=owned().includes(id),on=EQ.includes(id),a=act(id),d=document.createElement('button');d.className='item'+(on?' eq':'')+(has?'':' no');d.style.setProperty('--c',a.col);
   d.innerHTML='<canvas width="24" height="24"></canvas><span><b>'+a.name+'</b>'+a.desc+'</span><em>'+(on?'DESEQUIPAR':has?'EQUIPAR':id==='iheart'?'BAÚ DA MASMORRA DE GELO':id==='dsword'?'BAÚ DAS RUÍNAS SOMBRIAS':'À VENDA NA LOJA')+'</em>';icon(d.firstChild,id);if(has)d.onclick=()=>toggle(id);bo.appendChild(d)}}
-function toggle(id){bagMsg('');if(id==='dsword'&&EQ.includes(id))p.dsw=false;if(EQ.includes(id)){EQ=EQ.filter(k=>k!==id);sfx(320,.1)}else if(EQ.length>=2){bagMsg('OS 2 ESPAÇOS ESTÃO CHEIOS: TIRE UMA PRIMEIRO');sfx(120,.15);return}else{EQ.push(id);sfx(700,.12,'triangle',.05)}fixEq();saveGame();fillBag()}
+function toggle(id){bagMsg('');if(id==='dsword'&&EQ.includes(id))p.dsw=false;if(EQ.includes(id)){EQ=EQ.filter(k=>k!==id);sfx(320,.1)}else if(EQ.length>=2){bagMsg('OS 2 ESPAÇOS ESTÃO CHEIOS: TIRE UMA PRIMEIRO');sfx(120,.15);return}else{EQ.push(id);sfx(700,.12,'triangle',.05)}fixEq();salvarJogo();fillBag()}
 $('#bag').onclick=()=>{st='pause';for(const k in K)K[k]=false;padEnd();bagMsg('');fillBag();show('s9')};
 $('#bx').onclick=()=>{st='play';show(null)};
 function hudSlot(i){const id=EQ[i],ix=10+i*160,iy=38;if(!id)return;const a=act(id),cd=cdNow(id),m=cdMax(id),rdy=cd<=0;
@@ -1326,7 +1379,7 @@ function hudSlot(i){const id=EQ[i],ix=10+i*160,iy=38;if(!id)return;const a=act(i
  else T('PRONTA',ix+50,iy+7,a.col,'left',2);
  T(i?'[Q]':'[E]',ix+50,iy+28,'#b8a8c8','left',1)}
 function fillShop(){const o=RELICS[otherKey()];$('#r2n').textContent=o.name;$('#r2d').textContent=o.desc.replace(/\.$/,'')+'. Vai para a mochila.';{const c=$('#s7 [data-s=r2] canvas');if(c){c.width=c.height=24;c.getContext('2d').drawImage(o.cv,0,0)}}$('#sc').textContent='SUAS MOEDAS: '+WAL.c;document.querySelectorAll('#s7 .card2').forEach(b=>{const k=b.dataset.s;b.querySelector('small').textContent=WAL[k]?'COMPRADO':PRICE[k]+' MOEDAS';b.style.filter=WAL[k]||WAL.c<PRICE[k]?'grayscale(.55) brightness(.75)':''})}
-function buy(k){if(WAL[k]||WAL.c<PRICE[k]){sfx(120,.15);return}WAL.c-=PRICE[k];WAL[k]=1;saveWal();if(k==='hp'){SAMURAI.hp+=25;p.hp+=25}if(k==='pow')SAMURAI.dmg+=5;if(k==='r2')equipNew(otherKey());saveGame();sfx(800,.25,'triangle',.07);fillShop()}
+function buy(k){if(WAL[k]||WAL.c<PRICE[k]){sfx(120,.15);return}WAL.c-=PRICE[k];WAL[k]=1;saveWal();if(k==='hp'){SAMURAI.hp+=25;p.hp+=25}if(k==='pow')SAMURAI.dmg+=5;if(k==='r2')equipNew(otherKey());salvarJogo();sfx(800,.25,'triangle',.07);fillShop()}
 document.querySelectorAll('#s7 .card2').forEach(b=>b.onclick=()=>buy(b.dataset.s));
 $('#sx').onclick=()=>{st='play';show(null)};
 function openShop(){st='pause';for(const k in K)K[k]=false;padEnd();skinShop();fillShop();show('s7')}
@@ -1531,7 +1584,7 @@ function drawCaveMouth(){if(!CV)mkCaveArt();use(X);const b=sx(CAVEX);if(b<-200||
  for(const d of[-1,1]){const pi=d<0?1:2,im=CV.sm[pi];glowC(b+d*84,GYP-24,pi,.18);X.drawImage(im,b+d*84-im.width/2,GYP+8-im.height)}
  for(let k=0;k<5;k++){const q=(tm*.3+k*.2)%1;X.globalAlpha=Math.sin(q*3.14);R(b+Math.sin(k*2+tm)*18,GYP-6-q*54,2,2,'#d8c8ff')}X.globalAlpha=1;
  if(((tm*2)|0)%2)T('TOQUE PARA ENTRAR',b,GYP-154,'#d8c8ff','center',1)}
-function enterCave(){CAVE=true;p.x=70;p.vx=0;p.f=1;FDt=tm+.5;sfx(260,.3,'triangle',.05);banner={t:2.4,a:'CAVERNA DE CRISTAL',b:'UMA PORTA TRANCADA AO FUNDO'}}
+function enterCave(){CAVE=true;p.x=70;p.vx=0;p.f=1;FDt=tm+.5;sfx(260,.3,'triangle',.05);banner={t:2.4,a:'CAVERNA DE CRISTAL',b:'UMA PORTA TRANCADA AO FUNDO'};salvarJogo()}
 function caveTick(){if(!SHOP||st!=='play')return;if(!CAVE)portTick();
  if(CAVE){if(p.x<16){CAVE=false;p.x=CAVEX+34;p.vx=0;p.f=1;FDt=tm+.5;sfx(260,.3,'triangle',.05)}
   if(p.x>DOORX-26){p.x=DOORX-26;if(tm>DM){DM=tm+3;banner={t:2.4,a:'PORTA TRANCADA',b:'PRECISA DE UMA CHAVE'};sfx(120,.2,'square',.05)}}}}
@@ -1578,7 +1631,7 @@ $('#pgo').onclick=()=>{sfx(300,.5,'sawtooth',.07);startDungeon()};$('#pno').oncl
 function dgTheme(){setLevel(wave<4?0:wave<8?1:2);LEVEL.waves=DG.waves;TOTAL=DG.waves.reduce((a,w)=>a+Object.values(w).reduce((x,y)=>x+y,0),0)}
 function resetField(){isp=[];ifl=[];ibl=[];chest=null;bolts=[];blasts=[];pblasts=[];lobs=[];es=[];ps=[];gh=[];tx=[];spawnQ=[];askT=null;showAsk(false);cam=0;stop=0;shake=0;flash=0;banner=null;K.mouse=false}
 function startDungeon(){DG={m:1,waves:DGW};resetField();SHOP=false;CAVE=false;PORT=false;SAFE=false;pend=false;p=mkP();kills=0;wave=-1;st='play';show(null);FDt=tm+.5;nextWave()}
-function dgEnd(w){if(!ADMIN){WAL.pn=Date.now()+DGCD;saveWal()}DG=null;resetField();setLevel(0);SHOP=SAFE=true;CAVE=false;PORT=false;p=mkP();p.x=PORTX+100;p.f=-1;wave=0;st='play';show(null);FDt=tm+.5;banner={t:2.4,a:w?'MASMORRA CONCLUÍDA':'VOCÊ CAIU',b:'O PORTAL FECHOU POR 15 MINUTOS'}}
+function dgEnd(w){if(!ADMIN){WAL.pn=Date.now()+DGCD;saveWal()}DG=null;resetField();setLevel(0);SHOP=SAFE=true;CAVE=false;PORT=false;p=mkP();p.x=PORTX+100;p.f=-1;wave=0;st='play';show(null);FDt=tm+.5;banner={t:2.4,a:w?'MASMORRA CONCLUÍDA':'VOCÊ CAIU',b:'O PORTAL FECHOU POR 15 MINUTOS'};salvarJogo()}
 function fpoly(pts,c){let y0=1e9,y1=-1e9;for(const q of pts){y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}y0=Math.round(y0);y1=Math.round(y1);for(let y=y0;y<=y1;y++){const xs=[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];if((a[1]<=y&&b[1]>y)||(b[1]<=y&&a[1]>y))xs.push(a[0]+(y-a[1])/(b[1]-a[1])*(b[0]-a[0]))}xs.sort((u,v)=>u-v);for(let k=0;k+1<xs.length;k+=2){const x0=Math.round(xs[k]);Q(x0,y,Math.max(1,Math.round(xs[k+1])-x0),1,c)}}}
 function gem(cx,cy,rx,ry,n,P,rot=0){const pt=k=>{const a=k/n*6.2832+rot;return[cx+Math.cos(a)*rx,cy+Math.sin(a)*ry]};for(let k=0;k<n;k++){const a=(k+.5)/n*6.2832+rot,sh=-Math.cos(a)*.6-Math.sin(a)*.8;fpoly([[cx,cy],pt(k),pt(k+1)],sh>.55?P[3]:sh>.1?P[2]:sh>-.35?P[1]:P[0])}}
 function shard(x,y,w,h,ang,P){const px=Math.cos(ang),py=Math.sin(ang),tx=x+Math.sin(ang)*h,ty=y-Math.cos(ang)*h;fpoly([[x-px*w/2,y-py*w/2],[tx,ty],[x,y]],P[2]);fpoly([[x,y],[tx,ty],[x+px*w/2,y+py*w/2]],P[1]);L(x,y,tx,ty,1,P[3])}
@@ -2059,10 +2112,64 @@ function darkBossAI(e,dt,live){const dx=p.x-e.x,sg=Math.sign(dx)||e.f,ad=Math.ab
  default:e.f=sg;if(ad>60)e.x+=sg*e.spd*dt;if(live&&t>1.3){const k=['punch','hands','orbs','scythe'];e.n=e.n||0;go(k[e.n++%4])}}}
 const DK={hc:'#b070ff'};
 ENEMIES.dsom={name:'GUERREIROS DA ESCURIDÃO',hp:120,spd:[48,54],dmg:40,draw:drawDSom,...DK,rg:62,wt:.6,lt:.26,ls:170,ja:0,hr:30,rt:.7,rc:.9};
-ENEMIES.dspirit={name:'ESPÍRITOS DA ESCURIDÃO',hp:10,spd:[60,78],dmg:5,draw:drawDSpirit,...DK,blind:1,rg:50,wt:.35,lt:.4,ls:120,ja:22,hr:13,rt:.5,rc:.9};
+ENEMIES.dspirit={name:'ESPÍRITOS DA ESCURIDÃO',hp:10,spd:[95,120],dmg:5,draw:drawDSpirit,...DK,blind:1,rg:60,wt:.22,lt:.26,ls:230,ja:34,hr:13,rt:.25,rc:.35};
 ENEMIES.dmsg={name:'MENSAGEIRO DA ESCURIDÃO',hp:90,spd:[11,13],dmg:0,draw:drawDMsg,...DK,rai:msgAI};
 ENEMIES.dboss={name:'SOBERANO DAS SOMBRAS',hp:1800,spd:[26,26],dmg:0,draw:drawDBoss,...DK,boss:1,w:30,sh:50,ai:darkBossAI};
-LEVELS.push({waves:[{dsom:3,dspirit:2},{dsom:3,dspirit:2,dmsg:1},{dboss:1}],chest:'dark'});
+/* ---- ARK: arqueiro da escuridão, 20 de vida, flecha bem rápida de 15 ---- */
+function arkAI(e,dt,live){const dx=p.x-e.x,sg=Math.sign(dx)||e.f,ad=Math.abs(dx);e.tm-=dt;
+ if(e.state==='run'){e.f=sg;if(ad>190){e.x+=sg*e.spd*dt;e.an+=dt*e.spd/7}else if(ad<120){e.x=cl(e.x-sg*e.spd*.8*dt,10,W-10);e.an+=dt*e.spd/7}if(live&&e.cdn<=0&&ad<320&&ad>30){e.state='wind';e.tm=.7}}
+ else if(e.state==='wind'){e.f=sg;if(e.tm<=0){e.state='lunge';e.tm=.2;bolts.push({x:e.x+e.f*16,y:GY-18,vx:e.f*420,l:3,dm:15,src:e,ice:1,dk:1});sfx(700,.15,'triangle',.06)}}
+ else if(e.state==='lunge'){if(e.tm<=0){e.state='rec';e.tm=.4}}
+ else if(e.tm<=0){e.state='run';e.cdn=rnd(1.4,2.2)}}
+const DARK=mkSprite(180,170,86,136);
+function drawArk(e){const w=e.state==='wind',l=e.state==='lunge',run=e.state==='run',t=tm*5+e.an,sn=Math.sin(e.an),cs=Math.cos(e.an),br=Math.round(Math.sin(t*.6)),k=w?cl(1-e.tm/.7,0,1):0;dBegin(DARK);
+ const lean=w?-3:l?-6:run?5:1,hy=-30-(run?Math.round(Math.abs(cs)*2):0),sx=lean,sy=hy-22+br,cw=i=>Math.round(Math.sin(t-i)*3),fl=run?7:0;
+ /* capa rasgada */
+ fpoly([[sx-4,sy-2],[sx+6,sy],[sx-7,hy+2],[sx-11-fl,hy+23+cw(1)],[sx-16-fl,hy+12],[sx-23-fl,hy+25+cw(2)],[sx-24-fl,hy+7],[sx-33-fl,hy+10+cw(3)],[sx-19-fl,sy+9]],'#3c1236');
+ L(sx-4,sy-2,sx-19-fl,sy+9,2,'#6a2458');L(sx-19-fl,sy+9,sx-33-fl,hy+10+cw(3),1,'#6a2458');
+ /* aljava com flechas de penas claras */
+ LT(sx-18,sy-6,sx-4,sy+20,9,7,'#160a18');LT(sx-17,sy-4,sx-5,sy+18,6,5,'#7a1c3c');for(const d of[-4,0,4]){L(sx-17+d*.6,sy-5,sx-22+d,sy-17-Math.abs(d)*.3,2,'#b8aad0');Q(sx-24+d,sy-20-Math.abs(d)*.3,4,5,'#efe8ff')}Q(sx-20,sy-6,9,2,'#c8a04a');
+ /* pernas */
+ const leg=(ft,hx,c,h)=>{const[kn,a]=ik(hx,hy,ft[0],ft[1]-4,16,15,-1);limb([hx,hy],kn,9,7,'#120a20',c,h);limb(kn,a,7,5,'#120a20',c,h);Q(kn[0]-2,kn[1]-3,5,5,'#7a58b0');Q(a[0]-3,a[1],10,4,'#1c1030');Q(a[0]-3,a[1],10,1,'#6a4a98')};
+ const fa=run?[3+11*cs,-Math.max(0,-sn)*7]:[11,0],fb=run?[-3-11*cs,-Math.max(0,sn)*7]:[-12,0];
+ leg(fb,lean*.25-4,'#22143a',null);leg(fa,lean*.25+4,'#35225a','#6a4a98');
+ /* saiote e couraça */
+ for(let i=0;i<4;i++){const x=Math.round(lean*.3)-12+i*6,d=Math.round(Math.sin(t+i*1.7));fpoly([[x,hy-3],[x+6,hy-3],[x+7+d,hy+9],[x-1+d,hy+9]],i%2?'#2c1c4a':'#35225a');for(let j=1;j<=2;j++)Q(x+d*j/2,hy-3+j*4,6,1,'#9a2a50')}
+ fpoly([[sx-10,sy],[sx+10,sy],[Math.round(lean*.3)+8,hy],[Math.round(lean*.3)-8,hy]],'#2c1c4a');
+ for(let j=0;j<4;j++){const x=Math.round(lerp(sx,lean*.3,j/4)),yy=sy+4+j*4;Q(x-8,yy,17,1,'#0e0818');Q(x-7,yy+1,16,1,'#6a4a98');for(let i=-4;i<=4;i+=4)Q(x+i,yy+2,1,2,'#c0283e')}
+ Q(Math.round(lean*.3)-9,hy-4,18,4,'#c8a04a');Q(Math.round(lean*.3)-9,hy-4,18,1,'#f0d880');
+ gem(Math.round(sx*.7)+1,sy+10,3,4,4,['#3a1470','#7a3ad8','#c090ff','#f4e8ff']);
+ /* cabeça: capuz, meia-máscara e chifres */
+ const cx=sx+2,cy=sy-9;
+ fpoly([[cx-12,cy+7],[cx-12,cy-8],[cx-4,cy-16],[cx+7,cy-15],[cx+13,cy-6],[cx+12,cy+6],[cx+2,cy+11]],'#3e2866');
+ fpoly([[cx-5,cy-14],[cx-17,cy-14+cw(0)],[cx-25,cy-4+cw(2)],[cx-15,cy-7+cw(1)],[cx-11,cy-2]],'#3e2866');
+ L(cx-4,cy-16,cx+7,cy-15,1,'#a884e8');L(cx+7,cy-15,cx+13,cy-6,1,'#a884e8');
+ fpoly([[cx-4,cy-9],[cx+5,cy-11],[cx+11,cy-6],[cx+11,cy+5],[cx+2,cy+9],[cx-4,cy+3]],'#07030e');
+ Q(cx,cy-4,4,2,w?'#fff':'#d29bff');Q(cx+7,cy-4,3,2,w?'#fff':'#d29bff');
+ fpoly([[cx-2,cy],[cx+11,cy],[cx+9,cy+7],[cx+3,cy+9]],'#7a1c3c');for(let i=0;i<3;i++)Q(cx+i*3+1,cy+2,1,3,'#efe8ff');Q(cx-2,cy,13,1,'#d05070');
+ for(const d of[-1,1]){const bx=cx+2+d*5;LT(bx,cy-13,bx+d*5,cy-19,3,2,'#b8aad0');LT(bx+d*5,cy-19,bx+d*5,cy-25,2,1,'#efe8ff')}Q(cx-4,cy-11,14,2,'#c8a04a');disc(G,cx+3,cy-11,2,2,'#c0283e');
+ /* cachecol */
+ fpoly([[sx-8,sy-3],[sx+10,sy-3],[sx+8,sy+3],[sx-6,sy+3]],'#a82c48');fpoly([[sx-7,sy-2],[sx-20-fl,sy+cw(1)],[sx-27-fl,sy+7+cw(2)],[sx-17-fl,sy+5+cw(1)],[sx-5,sy+3]],'#7a1c3c');
+ /* arco longo de osso (yumi) */
+ const bx=sx+21,by=sy+13,top=[bx-7,by-31],bot=[bx-5,by+22],pull=[bx-7-19*k,by];
+ const arm=(ox,hx,hy2,c,d)=>{const[kn,a]=ik(sx+ox,sy+5,hx,hy2,12,12,d);limb([sx+ox,sy+5],kn,7,6,'#120a20',c,null);limb(kn,a,6,5,'#120a20',c,null);Q(a[0]-3,a[1]-3,6,6,'#5a3c88');Q(a[0]-3,a[1]-3,6,1,'#9a78d0')};
+ arm(-6,pull[0],pull[1],'#22143a',1);
+ const pts=[top,[bx+2,by-22],[bx+4,by-11],[bx,by],[bx+5,by+8],[bx+4,by+15],bot];
+ for(let i=0;i<pts.length-1;i++)LT(...pts[i],...pts[i+1],5,5,'#160a18');
+ for(let i=0;i<pts.length-1;i++)LT(...pts[i],...pts[i+1],3,3,'#b8aad0');
+ L(bx,by-2,bx,by+2,5,'#c0283e');for(const q of[top,bot])disc(G,q[0],q[1],2,2,'#c8a04a');
+ L(...top,...pull,1,'#c090ff');L(...pull,...bot,1,'#c090ff');
+ if(w){L(pull[0],by,pull[0]+30,by,2,'#e8d0ff');fpoly([[pull[0]+29,by-4],[pull[0]+37,by],[pull[0]+29,by+4]],'#fff');Q(pull[0],by-3,4,2,'#8a3ae0');Q(pull[0],by+2,4,2,'#8a3ae0')}
+ /* ombreiras */
+ for(const[ox,c]of[[-11,'#2c1c4a'],[5,'#3e2866']]){for(let j=0;j<2;j++){Q(sx+ox-2-j,sy-1+j*5,10+j,5,c);Q(sx+ox-2-j,sy-1+j*5,10+j,1,'#8a68c0');Q(sx+ox-2-j,sy+3+j*5,10+j,1,'#c0283e')}}
+ arm(7,bx,by,'#35225a',1);
+ dEnd();const x=e.x*S-CAMX,yy=(e.y-(e.jy||0))*S,f=e.f||1,live=!e.ko&&!(e.rise>0);
+ glow(x,yy-38,30,40,'#3a1a78',.18);drawDSpr(DARK,e,{depth:96});
+ if(w&&live){gather(x+f*(bx+4),yy+by,26,9);glow(x+f*(bx+6),yy+by,10,9,'#d29bff',.25+.2*Math.sin(tm*30))}
+ if(live)pxFlame(Math.round((x+f*(top[0]))/2)*2,Math.round((yy+top[1])/2)*2,5,e.an,['#5a1a78','#a83ac0','#ff8ae8','#fff0ff']);
+ ebar(e,92)}
+ENEMIES.dark={name:'ARK, O ARQUEIRO',hp:20,spd:[40,50],dmg:15,draw:drawArk,...DK,rai:arkAI};
+LEVELS.push({waves:[{dsom:3,dspirit:2},{dsom:3,dspirit:2,dmsg:1,dark:1},{dboss:1}],chest:'dark'});
 MAPN.push({lv:4,name:'RUÍNAS SOMBRIAS',at:[158,22],from:1});
 /* ===== BAÚ DO GIGANTE DE GELO: Espada Congelada e Coração de Gelo ===== */
 let ICEI=null;   // 'isword' | 'iheart'
@@ -2136,7 +2243,7 @@ const CH={dark:{t:'BAÚ DO SOBERANO DAS SOMBRAS',s:'ESCOLHA UMA RELÍQUIA',c:[
  {u:'cd',i:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#2a1838" stroke="#6ee7ff" stroke-width="1.2"/><path d="M8 4v4.2l3 1.8" fill="none" stroke="#6ee7ff" stroke-width="1.3" stroke-linecap="round"/></svg>',h:'RECARGA MENOR',p:'O tempo de espera das rel\u00edquias us\u00e1veis diminui 1 segundo.',sm:'-1 SEGUNDO'}]},
  relic:{t:'BA\u00da DO ROB\u00d4 GIGANTE',s:'ESCOLHA UMA REL\u00cdQUIA PASSIVA',c:[
  {u:'reflect',i:'<svg viewBox="0 0 16 16"><path d="M8 1.5 14 4v4.5c0 3.2-2.4 5.3-6 6.5C4.4 13.8 2 11.700 2 8.5V4z" fill="#3a4a7a" stroke="#9fb4ff" stroke-width="1"/><path d="M5 9l3-4 3 4M8 5v6" fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/></svg>',h:'REL\u00cdQUIA DO ESPELHO',p:'Devolve 20% do dano que voc\u00ea leva para quem te atacou.',sm:'PASSIVA'},
- {u:'burst',i:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4" fill="#fff6c8"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4M3 3l2.6 2.6M10.4 10.4 13 13M13 3l-2.6 2.6M5.6 10.4 3 13" stroke="#ffd34d" stroke-width="1.5" stroke-linecap="round"/></svg>',h:'REL\u00cdQUIA DA RAJADA',p:'A cada 3,25 s, o primeiro dano que voc\u00ea leva solta uma rajada curta para os 2 lados: 20 de dano e empurra os inimigos.',sm:'PASSIVA \u00b7 3,25S'}]}};
+ {u:'burst',i:'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4" fill="#fff6c8"/><path d="M8 1v4M8 11v4M1 8h4M11 8h4M3 3l2.6 2.6M10.4 10.4 13 13M13 3l-2.6 2.6M5.6 10.4 3 13" stroke="#ffd34d" stroke-width="1.5" stroke-linecap="round"/></svg>',h:'REL\u00cdQUIA DA RAJADA',p:'A cada 3,25 s, o primeiro dano que voc\u00ea leva solta uma rajada curta para os 2 lados: 20 de dano e empurra os inimigos. N\u00e3o mata os Esp\u00edritos de Gelo, os da Escurid\u00e3o nem o Ark (s\u00f3 empurra); finaliza os outros.',sm:'PASSIVA \u00b7 3,25S'}]}};
 CH.ice={t:'BAÚ DO GIGANTE DE GELO',s:'ESCOLHA UM PODER DE GELO',c:[
  {u:'isword',i:'<svg viewBox="0 0 16 16"><path d="M13 1l2 2-8 8-2-2z" fill="#9ae8ff" stroke="#ffffff" stroke-width=".7"/><path d="M3 8l5 5M5 11l-3 3" stroke="#6fb7dc" stroke-width="1.6" stroke-linecap="round"/></svg>',h:'ESPADA CONGELADA',p:'+5 de ataque. A cada 3 segundos, o próximo golpe congela por 1,5 s quem a espada acertar. Não funciona nos chefes.',sm:'CONGELA A CADA 3S'},
  {u:'iheart',i:'<svg viewBox="0 0 16 16"><path d="M8 14.5 2.2 8.6C.6 6.9 1 4 3.3 3.2 5 2.6 7 3.4 8 5 9 3.4 11 2.6 12.7 3.2 15 4 15.4 6.9 13.8 8.6Z" fill="#7ae8ff" stroke="#e8fbff" stroke-width=".8"/></svg>',h:'CORAÇÃO DE GELO',p:'Nova habilidade (tecla Q). Sua barra de vida congela e você não leva dano por 2 segundos. Recarga de 7 s.',sm:'RECARGA 7S · 2S SEM DANO'}]};
@@ -2334,14 +2441,14 @@ function sceneFrontVolc(){drawPetals(2,2);drawWindStreaks();X.drawImage(VOLC.fg,
 
 /* ---- 08_game.js ---- */
 /* ===== COMBATE ===== */
-function hit(e,d,dir,c,big,dash){d=ADMIN?99999:Math.round(d);e.hp-=d;e.fl=.1;if(e.state!=='wind'&&e.state!=='lunge'&&!ENEMIES[e.t].boss){e.kb=dir*(big?200:130);e.st=.2;e.state='run';e.jy=0;e.cdn=.5}   // rato carregando o ataque (preparo/salto) NÃO é interrompido pelo dano
+function hit(e,d,dir,c,big,dash,leve){d=ADMIN?99999:Math.round(d);e.hp-=d;e.fl=.1;if(e.state!=='wind'&&e.state!=='lunge'&&!ENEMIES[e.t].boss){e.kb=dir*(big?200:130);e.st=.2;e.state='run';e.jy=0;e.cdn=.5}   // rato carregando o ataque (preparo/salto) NÃO é interrompido pelo dano
  tx.push({x:e.x,y:e.y-22,l:.7,s:(ADMIN?'KO':d)+(big?'!':''),c:big?'#ffd34d':dash?'#9ff3ff':'#fff'});
- burst(e.x,e.y-10,big?26:14,c,110);burst(e.x,e.y-10,8,ENEMIES[e.t].hc||(ENEMIES[e.t].mech?'#ffd34d':'#8dff4a'),70);if(big)ring(e.x,e.y-10,'#ffd34d');
+ if(leve)burst(e.x,e.y-10,6,c,110);else{burst(e.x,e.y-10,big?26:14,c,110);burst(e.x,e.y-10,8,ENEMIES[e.t].hc||(ENEMIES[e.t].mech?'#ffd34d':'#8dff4a'),70);if(big)ring(e.x,e.y-10,'#ffd34d');}
  ps.push({x:e.x,y:e.y-10,spk:1,big:big?1:0,l:.16,m:.16,c:big?'#fff3b0':dash?'#d8fbff':'#fff'});
- stop=big?.08:.04;shake=big?4:2;sfx(big?420:300,.1,'square',.05);
- if(e.hp<=0){kill(e);soulGain(e)}}
+ if(!leve){stop=big?.08:.04;shake=big?4:2;sfx(big?420:300,.1,'square',.05)}
+ if(e.hp<=0){kill(e,leve);soulGain(e)}}
 function burn(e){if(FIRE==='msword'&&!e.ko){if(!e.burn)e.bt=.2;e.burn=(e.burn||0)+5}}
-function kill(e){if(Math.random()<(DG?.4:.2)){WAL.c++;saveWal();tx.push({x:e.x,y:e.y-36,l:.7,s:'+1 MOEDA',c:'#ffd34d'})}if(ENEMIES[e.t].boss)dropChest(e.x);e.ko=1;e.kt=.5;kills++;burst(e.x,e.y-8,30,ENEMIES[e.t].hc||(ENEMIES[e.t].mech?'#ffd34d':'#6bd13a'),130);burst(e.x,e.y-8,14,ENEMIES[e.t].hc?'#ffe27a':(ENEMIES[e.t].mech?'#9ff3ff':'#7a4a8a'),100);sfx(120,.25,'sawtooth',.06)}
+function kill(e,leve){if(Math.random()<(DG?.4:.2)){WAL.c++;saveWal();tx.push({x:e.x,y:e.y-36,l:.7,s:'+1 MOEDA',c:'#ffd34d'})}if(ENEMIES[e.t].boss)dropChest(e.x);e.ko=1;e.kt=.5;kills++;salvarLogo();burst(e.x,e.y-8,leve?8:30,ENEMIES[e.t].hc||(ENEMIES[e.t].mech?'#ffd34d':'#6bd13a'),130);burst(e.x,e.y-8,leve?4:14,ENEMIES[e.t].hc?'#ffe27a':(ENEMIES[e.t].mech?'#9ff3ff':'#7a4a8a'),100);if(!leve)sfx(120,.25,'sawtooth',.06)}
 function hurtP(d,dir,src){if(ADMIN)return;if(p.hfz>0){if(tm-(p.hbk||0)>.15){p.hbk=tm;burst(p.x,p.y-18,6,'#bdeeff',80);sfx(1200,.05,'square',.03)}return}if(soulBlock(src))return;if(src&&src.dm)d=Math.round(d*src.dm);p.hp-=d;p.inv=.8;if(src&&ENEMIES[src.t]&&ENEMIES[src.t].blind)p.bl=1.5;if(src&&ENEMIES[src.t]&&ENEMIES[src.t].frz){p.fz=1;p.inv=1.7;p.vx=0;burst(p.x,p.y-20,12,'#bdeeff',80);sfx(900,.2,'triangle',.05)}p.hu=.5;p.vx=dir*140;p.vy=-110;p.g=false;shake=5;stop=.07;flash=.3;burst(p.x,p.y-18,18,'#e0394d',110);sfx(90,.2,'sawtooth',.08);tx.push({x:p.x,y:p.y-44,l:.7,s:'-'+d,c:'#ff6b81'});passiveHit(d,src)}
 function swing(){const x0=p.f>0?p.x-2:p.x-36,t=es.filter(e=>!e.ko&&e.x+(e.w||7)>x0&&e.x-(e.w||7)<x0+38&&Math.abs(e.y-p.y)<26);
  if(p.focus>0&&t.length){const tg=t.reduce((a,b)=>Math.abs(b.x-p.x)<Math.abs(a.x-p.x)?b:a);p.focus=0;p.fx=.3;      // Foco: 60 de dano em UM alvo, sem dano em área
@@ -2398,7 +2505,7 @@ function upd(dt){
  for(const b of bolts){b.x+=b.vx*dt;b.l-=dt;const ok=b.dm?(Math.abs(b.y-(p.y-14))<23&&Math.abs(b.x-p.x)<14):(Math.abs(b.x-p.x)<9&&p.y>GY-16);if(live&&p.inv<=0&&ok){b.l=0;hurtP(b.dm||20,Math.sign(b.vx),b.src)}}
  for(const b of lobs){b.t+=dt;if(b.ph===0&&b.t>=.55){b.ph=1;b.t=0;b.tx=cl(p.x,10,W-10)}else if(b.ph===1&&b.t>=.7){b.dead=1;burst(b.tx,GY-4,18,'#ff8a2a',130);burst(b.tx,GY-4,8,'#ffe27a',90);ring(b.tx,GY-4,'#ff8a2a');sfx(110,.2,'sawtooth',.07);if(live&&p.inv<=0&&Math.abs(p.x-b.tx)<16&&p.y>GY-18)hurtP(25,Math.sign(p.x-b.tx)||1,b.src)}}lobs=lobs.filter(b=>!b.dead);bolts=bolts.filter(b=>b.l>0&&b.x>-20&&b.x<W+20);
  for(const b of blasts){b.t+=dt;const r=b.t*300;if(!b.h&&live&&p.inv<=0&&p.y>GY-14&&Math.abs(Math.abs(p.x-b.x)-r)<14){b.h=1;hurtP(40,Math.sign(p.x-b.x)||1,b.src)}}blasts=blasts.filter(b=>b.t<.65);iceFx(dt,live);
- for(const b of pblasts){b.t+=dt;const r=b.t*150;for(const e of es)if(!e.ko&&!b.h.includes(e)&&Math.abs(Math.abs(e.x-b.x)-r)<16+(e.w||7)){b.h.push(e);const dr=Math.sign(e.x-b.x)||1;hit(e,20,dr,'#ffd34d',true);if(!ENEMIES[e.t].boss){e.kb=dr*320;e.st=.35;e.state='run';e.jy=0;e.cdn=.6}}}pblasts=pblasts.filter(b=>b.t<.65);   // rajada curta (50% do tamanho da do robô): 20 de dano e empurra
+ for(const b of pblasts){b.t+=dt;const r=b.t*150;for(const e of es)if(!e.ko&&!b.h.includes(e)&&Math.abs(Math.abs(e.x-b.x)-r)<16+(e.w||7)){b.h.push(e);const dr=Math.sign(e.x-b.x)||1;if(ENEMIES[e.t].hp>20)hit(e,20,dr,'#ffd34d',true,false,true);if(!ENEMIES[e.t].boss){e.kb=dr*320;e.st=.35;e.state='run';e.jy=0;e.cdn=.6}}}pblasts=pblasts.filter(b=>b.t<.65);   // rajada curta (50% do tamanho da do robô): 20 de dano e empurra
  es=es.filter(e=>!e.ko||e.kt>0);
  if(live){
   if(spawnQ.length){if((spawnT-=dt)<=0){const t=spawnQ.pop(),sd=Math.random()<.5?-1:1;let x=sd<0?cam-14:cam+VW+14;if(x<8||x>W-8)x=sd<0?cam+VW+14:cam-14;if(t[0]==='d'){x=cl(p.x+(Math.random()<.5?-1:1)*rnd(90,200),cam+20,cam+VW-20);if(Math.abs(x-p.x)<60)x=p.x+(x<cam+VW/2?90:-90)}if(t==='ispirit'){x=cam+rnd(30,VW-30);if(Math.abs(x-p.x)<80)x+=x<p.x?-90:90}spawn(t,cl(x,8,W-8));spawnT=rnd(.5,1.3)}}
@@ -2507,7 +2614,7 @@ function hud(){
  if(SAFE)T('ZONA SEGURA',SHOP?PW-104:PW-56,11,'#9affc8','right',2);else{T('ABATES '+kills+'/'+TOTAL,PW-56,11,'#fff','right',2);T('RODADA '+Math.max(1,wave+1)+'/'+LEVEL.waves.length,PW-56,31,'#ffb3c8','right',2)}
  T(Math.max(0,Math.ceil(p.hp))+'/'+SAMURAI.hp,192,15,'#fff','left',1);
  {const bo=es.find(e=>ENEMIES[e.t].boss&&!e.ko);if(bo){const w=Math.max(0,Math.round(178*bo.hp/bo.mh));R(249,8,184,18,'#0b050f');R(251,10,180,14,'#2a1838');R(251,10,w,14,'#8a3ad8');R(251,10,w,4,'#d09aff');T(ENEMIES[bo.t].name,340,28,'#e6c8ff','center',1)}}
- if(banner){X.globalAlpha=cl(Math.min(banner.t,2.4-banner.t)*3,0,1);T(banner.a,320,124,'#ffd1de','center',Math.min(4,560/(banner.a.length*8)));T(banner.b,320,172,'#fff','center',Math.min(2,560/(banner.b.length*8)));X.globalAlpha=1}}
+ if(banner){X.globalAlpha=cl(Math.min(banner.t,2.4-banner.t)*3,0,1);T(banner.a,320,124,'#ffd1de','center',Math.min(4,560/(banner.a.length*8)));const ls=banner.b.replace(/ DA ESCURIDÃO/g,'').split(/ \+ (?=1 ARK)/),z=Math.min(1.7,600/(ls[0].length*8));ls.forEach((l,i)=>T(l,320,172+i*22,'#fff','center',z));X.globalAlpha=1}}
 function draw(){if($('#s7').classList.contains('on'))return drawShopScreen();CAMX=camPx();
  X.save();if(shake>.3)X.translate(Math.round(rnd(-shake,shake)),Math.round(rnd(-shake,shake)));
  scene();drawEntities();drawFxTop();sceneFront();
@@ -2526,7 +2633,9 @@ function loop(n){const dt=Math.min(.033,(n-last)/1e3);last=n;tm+=dt;updWind(dt);
  else{cam=140+Math.sin(tm*.12)*110;Object.assign(p,{x:cam+(st==='title'?75:105),vx:0,vy:0,y:GY,f:1,dash:0,g:true,hu:0,cd:0});titleAct(dt);if(st!=='title')p.pz.trail.length=0;es=[];ps=ps.filter(q=>(q.l-=dt)>0);gh=[];tx=[];banner=null}
  animSam(st==='pause'||st==='reward'||(gameOn&&stop>0)?0:dt);const cp=camPx();updPetals(dt,cp-lastCamPx);lastCamPx=cp;updScene(dt);
  draw();requestAnimationFrame(loop)}
-function boot(){syncSave();initPetals();for(let i=0;i<150;i++)pt.push(newPetal(true));for(let i=0;i<46;i++)dm.push({x:rnd(0,PW),y:rnd(0,PH*.75),ph:rnd(0,6.28),s:Math.random()<.3?2:1});buildScene();document.getElementById('ld').style.display='none';requestAnimationFrame(loop)}
+function boot(){syncSave();initPetals();for(let i=0;i<150;i++)pt.push(newPetal(true));for(let i=0;i<46;i++)dm.push({x:rnd(0,PW),y:rnd(0,PH*.75),ph:rnd(0,6.28),s:Math.random()<.3?2:1});buildScene();const sv=loadSave();if(sv&&carregarJogo(sv)&&st==='play')pauseToggle();   // abre já no save, pausado
+ setInterval(autoSalvar,10000);addEventListener('pagehide',autoSalvar);document.addEventListener('visibilitychange',()=>{if(document.hidden)autoSalvar()});
+ document.getElementById('ld').style.display='none';requestAnimationFrame(loop)}
 
 setTimeout(boot,60);
 </script></body></html>
